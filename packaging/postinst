@@ -1,0 +1,67 @@
+#!/bin/sh
+set -eu
+
+[ "${1:-}" = configure ] || exit 0
+CONTROLLER=/usr/share/APPLaunch/apps/xqz-display/controller.py
+BOOT_DEFAULT=1
+
+# Only migrate the known manual app install, never similarly named services.
+# Read enabled state before disable changes it. Keep the desktop session running.
+legacy_heartbeat=0
+legacy_settings=0
+if command -v systemctl >/dev/null 2>&1; then
+    heartbeat_unit=$(systemctl cat xqz-heartbeat.service 2>/dev/null || true)
+    settings_unit=$(systemctl cat xqz-display-settings.service 2>/dev/null || true)
+    if printf '%s\n' "$heartbeat_unit" | grep -Eq '^ExecStart=([/]usr[/]bin[/]python3[[:space:]]+(-u[[:space:]]+)?)?/usr/local/bin/xqz-heartbeat[.]py([[:space:]]|$)'; then
+        legacy_heartbeat=1
+        legacy_enabled=$(systemctl is-enabled xqz-heartbeat.service 2>/dev/null || true)
+        case "$legacy_enabled" in
+            enabled|enabled-runtime|linked|linked-runtime|alias) BOOT_DEFAULT=1 ;;
+            *) BOOT_DEFAULT=0 ;;
+        esac
+    fi
+    if printf '%s\n' "$settings_unit" | grep -Eq '^ExecStart=/usr/bin/python3[[:space:]]+/usr/share/APPLaunch/apps/xqz-display/controller[.]py[[:space:]]+watch([[:space:]]|$)'; then
+        legacy_settings=1
+    fi
+    if [ "$legacy_heartbeat" = 1 ]; then
+        # A failed stop must not start a second process claiming the same USB.
+        systemctl stop xqz-heartbeat.service
+        systemctl disable xqz-heartbeat.service
+        # An explicit desktop Wants= can still start a disabled service. Guard
+        # this recognized legacy unit while the replacement heartbeat exists.
+        python3 - <<'PY'
+from pathlib import Path
+path = Path('/etc/systemd/system/xqz-heartbeat.service.d/xqz-iv01-migration.conf')
+content = '[Unit]\nConditionPathExists=!/usr/share/xqz-iv01/heartbeat.py\n'
+if path.is_symlink() or (path.exists() and path.read_text() != content):
+    raise SystemExit('XQZ-IV01: refusing to replace an unrelated legacy migration guard')
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(content)
+path.chmod(0o644)
+PY
+        systemctl daemon-reload
+    fi
+    if [ "$legacy_settings" = 1 ]; then
+        systemctl stop xqz-display-settings.service
+        systemctl disable xqz-display-settings.service
+    fi
+fi
+
+# Apply permissions to an already attached adapter without USB unbind or reset.
+if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules || echo 'XQZ-IV01: udev is offline; rules apply when it next starts.' >&2
+    udevadm trigger --action=change --subsystem-match=usb --attr-match=idVendor=054c --attr-match=idProduct=0e48 || echo 'XQZ-IV01: reconnect the Sony USB adapter to refresh permissions.' >&2
+    udevadm settle --timeout=10 || true
+fi
+
+# CardputerZero's desktop account uses UID 1000; do not create or alter accounts.
+record=$(getent passwd 1000 || true)
+if [ -z "$record" ]; then
+    echo 'XQZ-IV01: no UID 1000 desktop user; run controller.py setup from your desktop session.' >&2
+    exit 0
+fi
+APP_USER=${record%%:*}
+if ! timeout 30 runuser -u "$APP_USER" -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus XQZ_BOOT_DEFAULT="$BOOT_DEFAULT" python3 "$CONTROLLER" setup; then
+    echo 'XQZ-IV01: desktop user manager is offline or setup is incomplete; open the app or run controller.py setup in the desktop session.' >&2
+fi
+exit 0

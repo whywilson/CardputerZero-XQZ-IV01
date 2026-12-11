@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+# Upgrades preserve the running heartbeat so the external screen stays awake.
+[ "${1:-}" = remove ] || exit 0
+CONTROLLER=/usr/share/APPLaunch/apps/xqz-display/controller.py
+record=$(getent passwd 1000 || true)
+if [ -n "$record" ] && [ -f "$CONTROLLER" ]; then
+    APP_USER=${record%%:*}
+    if ! timeout 30 runuser -u "$APP_USER" -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus python3 "$CONTROLLER" teardown; then
+        echo 'XQZ-IV01: desktop user manager is offline; user services will stop with that session.' >&2
+    fi
+fi
+exit 0

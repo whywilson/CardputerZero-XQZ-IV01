@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=XQZ-IV01
+Comment=Sony monitor power, resolution and desktop settings
+Exec=bin/xqz-display
+Terminal=false
+Icon=share/images/xqz-display.png
+Type=Application
+X-Gh0st-Sandbox=false

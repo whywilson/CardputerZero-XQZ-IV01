@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd /usr/share/APPLaunch/apps/xqz-display
+exec ./xqz-display ./controller.py

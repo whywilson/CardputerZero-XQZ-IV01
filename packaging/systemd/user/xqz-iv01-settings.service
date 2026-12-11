@@ -1,0 +1,11 @@
+[Unit]
+Description=XQZ-IV01 saved display settings
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /usr/share/APPLaunch/apps/xqz-display/controller.py watch
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

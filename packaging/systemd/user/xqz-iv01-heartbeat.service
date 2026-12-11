@@ -1,0 +1,11 @@
+[Unit]
+Description=XQZ-IV01 Sony monitor USB heartbeat
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /usr/share/xqz-iv01/heartbeat.py --no-force-hdmi
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

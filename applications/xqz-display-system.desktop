@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=XQZ-IV01
+Comment=Control the Sony XQZ external system display
+Exec=/usr/share/APPLaunch/bin/xqz-display
+TryExec=/usr/share/APPLaunch/bin/xqz-display
+Terminal=false
+Icon=/usr/share/APPLaunch/apps/xqz-display/icon.png
+Type=Application
+X-Gh0st-Sandbox=false
